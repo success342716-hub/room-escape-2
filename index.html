@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Escape the Room: Mobile Mystery</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Special+Elite&display=swap');
+
+        body {
+            background-color: #0a0a0a;
+            color: #d1d5db;
+            font-family: 'Special+Elite', 'Courier New', Courier, monospace;
+            height: 100vh;
+            margin: 0;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .crt-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%),
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.03), rgba(0, 255, 0, 0.01), rgba(0, 0, 255, 0.03));
+            background-size: 100% 2px, 3px 100%;
+            pointer-events: none;
+            z-index: 100;
+        }
+
+        /* Responsive Container */
+        .game-wrapper {
+            width: 95%;
+            max-width: 500px; /* Mobile focused width */
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+
+        .game-canvas {
+            width: 100%;
+            aspect-ratio: 4 / 5; /* Vertical aspect ratio for mobile */
+            background: #1a1a1a;
+            border: 4px solid #374151;
+            position: relative;
+            overflow: hidden;
+            box-shadow: 0 0 30px rgba(0,0,0,1);
+        }
+
+        .log-box {
+            height: 100px;
+            background: #000;
+            border: 2px solid #374151;
+            padding: 8px;
+            font-size: 0.85rem;
+            overflow-y: auto;
+            color: #10b981;
+        }
+
+        .interactable {
+            position: absolute;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .interactable:active {
+            filter: brightness(1.5);
+        }
+
+        .modal {
+            display: none;
+            position: absolute;
+            top: 50%; left: 50%;
+            transform: translate(-50%, -50%);
+            background: #262626;
+            padding: 20px;
+            border: 2px solid #525252;
+            z-index: 150;
+            text-align: center;
+            width: 80%;
+            max-width: 300px;
+        }
+
+        /* Mobile Layout Item Positions */
+        #door { top: 15%; left: 50%; transform: translateX(-50%); width: 100px; }
+        #painting { top: 10%; left: 10%; width: 60px; }
+        #desk { bottom: 10%; left: 50%; transform: translateX(-50%); width: 220px; }
+        #safe { top: 40%; right: 10%; width: 70px; }
+
+        .inventory-slot {
+            width: 45px;
+            height: 45px;
+            border: 1px solid #444;
+            background: #111;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .flicker { animation: flicker 2s infinite; }
+        @keyframes flicker {
+            0%, 19%, 22%, 62%, 64%, 65%, 70%, 100% { opacity: 1; }
+            20%, 21%, 63%, 66%, 69% { opacity: 0.5; }
+        }
+    </style>
+</head>
+<body>
+
+<div class="crt-overlay"></div>
+
+<div class="game-wrapper">
+    <div class="text-center">
+        <h1 class="text-2xl font-bold text-red-800 tracking-tighter flicker">MOBILE LAB ESCAPE</h1>
+    </div>
+
+    <div class="game-canvas" id="room">
+        <!-- Door (Top Center) -->
+        <svg id="door" class="interactable" viewBox="0 0 100 150" onclick="interact('door')">
+            <rect width="100" height="150" fill="#3e2723" stroke="#000" stroke-width="2"/>
+            <rect x="10" y="10" width="80" height="130" fill="none" stroke="#2a1b19" stroke-width="2"/>
+            <circle cx="85" cy="80" r="6" fill="#ffd700"/>
+        </svg>
+
+        <!-- Painting (Top Left) -->
+        <svg id="painting" class="interactable" viewBox="0 0 60 80" onclick="interact('painting')">
+            <rect width="60" height="80" fill="#2c3e50" stroke="#f1c40f" stroke-width="3"/>
+            <path d="M10 60 Q 30 10 50 60" stroke="#f1c40f" fill="none"/>
+            <text id="painting-text" x="10" y="72" fill="#f1c40f" font-size="12" font-weight="bold">?</text>
+        </svg>
+
+        <!-- Safe (Middle Right) -->
+        <svg id="safe" class="interactable" viewBox="0 0 80 80" onclick="interact('safe')">
+            <rect width="80" height="80" fill="#424242" stroke="#000" stroke-width="2"/>
+            <circle cx="40" cy="40" r="25" fill="#333" stroke="#888" stroke-width="3"/>
+            <line id="safe-dial" x1="40" y1="15" x2="40" y2="30" stroke="#0f0" stroke-width="4"/>
+        </svg>
+
+        <!-- Desk (Bottom) -->
+        <svg id="desk" class="interactable" viewBox="0 0 200 100" onclick="interact('desk')">
+            <rect x="10" y="40" width="180" height="15" fill="#5d4037"/>
+            <rect x="25" y="55" width="20" height="40" fill="#4e342e"/>
+            <rect x="155" y="55" width="20" height="40" fill="#4e342e"/>
+            <rect x="70" y="30" width="45" height="25" fill="#fffef0" opacity="0.9" transform="rotate(-5, 92, 42)"/>
+        </svg>
+
+        <!-- Modals -->
+        <div id="modal-safe" class="modal">
+            <h3 class="mb-2 text-sm">금고 암호 입력</h3>
+            <input type="number" id="safe-input" class="bg-black text-green-500 border border-gray-600 p-2 w-full text-center mb-4 text-xl" placeholder="****">
+            <div class="grid grid-cols-2 gap-2">
+                <button onclick="checkSafe()" class="bg-green-800 py-2 rounded text-sm">확인</button>
+                <button onclick="closeModals()" class="bg-gray-700 py-2 rounded text-sm">취소</button>
+            </div>
+        </div>
+
+        <div id="modal-note" class="modal">
+            <h3 class="mb-2 text-xs text-gray-400 uppercase">발견된 쪽지</h3>
+            <div id="puzzle-hint" class="text-black bg-yellow-100 p-4 text-sm shadow-inner leading-relaxed text-left">
+                <!-- Hint injected here -->
+            </div>
+            <button onclick="closeModals()" class="mt-4 bg-gray-700 w-full py-2 rounded text-sm">닫기</button>
+        </div>
+    </div>
+
+    <!-- UI -->
+    <div class="flex gap-2">
+        <div id="log" class="log-box flex-grow">
+            <div>> 시스템 재부팅...</div>
+            <div>> 대상: 모바일 인터페이스 활성화.</div>
+        </div>
+        <div class="w-16 bg-gray-900 border border-gray-700 flex flex-col items-center justify-center">
+            <div id="inv-key" class="inventory-slot opacity-10">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="gold" stroke-width="2">
+                    <path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3m-3-3l-2.5-2.5"/>
+                </svg>
+            </div>
+            <span class="text-[8px] mt-1 text-gray-600">KEY</span>
+        </div>
+    </div>
+</div>
+
+<script>
+    let gameState = {
+        hasKey: false,
+        safeUnlocked: false,
+        isEscaped: false,
+        currentAnswer: "",
+        currentX: 0
+    };
+
+    const puzzles = [
+        {
+            generate: () => {
+                const x = Math.floor(Math.random() * 5) + 5; // 5~9
+                const ans = `${x}${x*2}${x-3}1`;
+                return { 
+                    x: x, 
+                    ans: ans, 
+                    hint: `첫 자리: 벽의 숫자(X)<br>둘째 자리: X의 두 배<br>셋째 자리: X에서 3을 뺀 값<br>마지막: 숫자 1`
+                };
+            }
+        },
+        {
+            generate: () => {
+                const x = Math.floor(Math.random() * 9) + 1; // 1~9
+                const ans = `202${x}`;
+                return {
+                    x: x,
+                    ans: ans,
+                    hint: `올해는 202X년이다.<br>벽의 숫자(X)를 마지막에 붙여라.`
+                };
+            }
+        },
+        {
+            generate: () => {
+                const x = Math.floor(Math.random() * 4) + 1; // 1~4
+                const part2 = 10 - x;
+                const ans = `${x}${part2}99`;
+                return {
+                    x: x,
+                    ans: ans,
+                    hint: `첫 자리: X<br>둘째 자리: 합해서 10이 되는 수<br>나머지: 구십구(99)`
+                };
+            }
+        }
+    ];
+
+    function initGame() {
+        const randomPuzzle = puzzles[Math.floor(Math.random() * puzzles.length)].generate();
+        gameState.currentAnswer = randomPuzzle.ans;
+        gameState.currentX = randomPuzzle.x;
+        
+        document.getElementById('painting-text').textContent = `X = ${gameState.currentX}`;
+        document.getElementById('puzzle-hint').innerHTML = randomPuzzle.hint;
+        
+        addLog("방 안을 조사하여 탈출하십시오.");
+    }
+
+    function addLog(message, color = "#10b981") {
+        const log = document.getElementById('log');
+        const entry = document.createElement('div');
+        entry.style.color = color;
+        entry.innerText = `> ${message}`;
+        log.prepend(entry);
+    }
+
+    function interact(obj) {
+        if (gameState.isEscaped) return;
+
+        switch(obj) {
+            case 'door':
+                if (gameState.hasKey) {
+                    win();
+                } else {
+                    addLog("문이 잠겼습니다. 카드키가 필요합니다.", "#ef4444");
+                }
+                break;
+            case 'desk':
+                document.getElementById('modal-note').style.display = 'block';
+                addLog("책상 위 쪽지를 확인했습니다.");
+                break;
+            case 'painting':
+                addLog(`벽면에 기호가 적혀 있습니다: X = ${gameState.currentX}`);
+                break;
+            case 'safe':
+                if (gameState.safeUnlocked) {
+                    addLog("이미 열린 금고입니다.");
+                } else {
+                    document.getElementById('modal-safe').style.display = 'block';
+                }
+                break;
+        }
+    }
+
+    function checkSafe() {
+        const val = document.getElementById('safe-input').value;
+        if (val === gameState.currentAnswer) {
+            gameState.safeUnlocked = true;
+            gameState.hasKey = true;
+            document.getElementById('inv-key').classList.remove('opacity-10');
+            document.getElementById('inv-key').classList.add('flicker');
+            addLog("금고가 열렸습니다! 전자 키 획득.", "#fbbf24");
+            closeModals();
+        } else {
+            addLog("암호가 틀렸습니다.", "#b91c1c");
+        }
+    }
+
+    function closeModals() {
+        document.querySelectorAll('.modal').forEach(m => m.style.display = 'none');
+    }
+
+    function win() {
+        gameState.isEscaped = true;
+        document.getElementById('room').innerHTML = `
+            <div class="w-full h-full flex flex-col items-center justify-center bg-black text-center p-4">
+                <h2 class="text-3xl text-green-500 mb-2 flicker font-bold">SYSTEM CLEARED</h2>
+                <p class="text-xs text-gray-500 mb-6 uppercase tracking-widest">실험실 탈출에 성공하셨습니다.</p>
+                <button onclick="location.reload()" class="border border-green-500 text-green-500 px-8 py-3 hover:bg-green-900 active:bg-green-800 transition-colors">RESTART</button>
+            </div>
+        `;
+        addLog("탈출 성공. 연결을 종료합니다.", "#60a5fa");
+    }
+
+    // Initialize on load
+    window.onload = initGame;
+</script>
+
+</body>
+</html>
